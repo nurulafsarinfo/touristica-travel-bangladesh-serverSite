@@ -24,6 +24,98 @@ const client = new MongoClient(uri, {
 
 async function run() {
     try {
+        const db = client.db('touristicaDB');
+        const travellersCollection = db.collection('travellers');
+        const beGuideRequest = db.collection('beGuideReq');
+
+        app.get('/users/:email/role', async (req, res) => {
+            try {
+                const email = req.params.email;
+                if (!email) {
+                    return res.status(400).send({ message: 'Email is required! ' });
+                }
+
+                const user = await travellersCollection.findOne({ email });
+
+                if (!user) {
+                    return res.status(404).send({ message: 'User not found!' })
+                }
+
+                res.send({ role: user.role || 'traveller' });
+
+            } catch (error) {
+                console.error('Enter getting user role', error);
+                res.status(500).send({ message: 'Failed to get role' });
+            }
+        })
+
+
+        // SAVE user in db 
+        app.post("/users", async (req, res) => {
+            const email = req.body.email;
+            const userExist = await travellersCollection.findOne({ email });
+
+            if (userExist) {
+                const result = await travellersCollection.updateOne(
+                    { email: email },
+                    { $set: { last_log_in: new Date().toISOString() } }
+                )
+                return res.status(200).send({ message: "User already exists", inserted: false });
+            }
+
+            const user = req.body;
+            const result = await travellersCollection.insertOne(user);
+            res.send(result);
+        })
+
+        app.patch('/users/:email', async (req, res) => {
+            const { email } = req.params;
+            const data = req.body;
+
+            const query = { email: email };
+            const updateDoc = {
+                $set: data,
+            };
+
+            try {
+                const result = await travellersCollection.updateOne(query, updateDoc)
+                res.send(result);
+            } catch (error) {
+                console.error('Error updating user: ', error);
+                res.status(500).send({ message: 'Failed to update user' });
+            }
+        })
+
+
+        // guide request 
+        app.post('/beGuideRequest', async (req, res) => {
+            try {
+                const { title, reason, cvLink, name, email } = req.body;
+
+                if (!title || !reason || !cvLink || !email) {
+                    return res.status(400).json({ message: 'All fields are required' });
+                }
+
+                const newRequest = {
+                    title,
+                    reason,
+                    cvLink,
+                    name,
+                    email,
+                    status: 'pending', // default
+                    createdAt: new Date()
+                };
+
+                const result = await beGuideRequest.insertOne(newRequest);
+                res.send(result);
+            } catch (err) {
+                console.error('Error submitting guide request:', err);
+                res.status(500).json({ message: 'Server error' });
+            }
+        });
+
+
+
 
         // Send a ping to confirm a successful connection
         await client.db("admin").command({ ping: 1 });
