@@ -6,13 +6,15 @@ const { MongoClient, ServerApiVersion, ObjectId } = require('mongodb');
 const app = express();
 const PORT = process.env.PORT || 5000;
 
+const stripe = require('stripe')(process.env.PAYMENT_GATEWAY_KEY);
+
 
 app.use(cors({
     origin: ["http://localhost:5173",],
     credentials: true,
 }));
-app.use(express.json());
 
+app.use(express.json());
 
 
 
@@ -112,7 +114,7 @@ async function run() {
                     createdAt: new Date()
                 };
 
-                const result = await beGuideRequest.insertOne(newRequest);
+                const result = await guidesCollection.insertOne(newRequest);
                 res.send(result);
             } catch (err) {
                 console.error('Error submitting guide request:', err);
@@ -267,6 +269,26 @@ async function run() {
                 console.error("Failed to create booking", error);
                 res.status(500).send({ message: 'Failed to create booking' });
             }
+        })
+
+
+
+        app.post('/create-payment-intent', async (req, res) => {
+            const {price} = req.body;
+
+            const amount = parseInt(price * 100);  // amount in cent
+            
+            const paymentIntent = await stripe.paymentIntents.create({
+                amount,
+                currency: 'usd',
+                payment_method_types: ['card'],
+            })
+
+            res.send({
+                clientSecret: paymentIntent.client_secret,
+            })
+
+
         })
 
 
