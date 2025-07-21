@@ -122,6 +122,10 @@ async function run() {
 
 
 
+
+
+
+
         // Get all trips/packages 
         app.get('/packages', async (req, res) => {
             try {
@@ -188,6 +192,70 @@ async function run() {
 
         })
 
+        app.get('/guides/:id', async (req, res) => {
+            const id = req.params.id;
+
+            // Validate ObjectId
+            if (!ObjectId.isValid(id)) {
+                return res.status(400).send({ message: 'Invalid guide ID format' });
+            }
+
+            try {
+                const query = { _id: new ObjectId(id) };
+                const result = await guidesCollection.findOne(query);
+
+                if (!result) {
+                    return res.status(404).send({ message: 'Guide not found' });
+                }
+
+                res.send(result);
+            } catch (error) {
+                console.error('Error fetching guide:', error);
+                res.status(500).send({ message: 'Internal server error' });
+            }
+        });
+
+        app.get('/bookings', async (req, res) => {
+            try {
+                const email = req.query.email;
+                if (!email) {
+                    return res.status(400).send({ message: 'Email query is required' })
+                }
+                const query = { email: email };
+                const result = await bookingsCollection.find(query).toArray();
+                res.send(result);
+            } catch (err) {
+                res.status(500).send({ message: 'Internal server error', err });
+            }
+        })
+
+        // update booking data
+        app.patch('/bookings/cancel/:id', async (req, res) =>{ 
+            const id = req.params.id;
+            const query = {_id: new ObjectId(id)};
+            const updateDoc = {
+                $set: {status: 'cancelled'}
+            }
+
+            const result = await bookingsCollection.updateOne(query, updateDoc)
+            res.send(result);
+        })
+
+        app.get('/booking/:id', async (req, res) => {
+            try{
+                const id = req.params.id;
+                const booking = await bookingsCollection.findOne({_id: new ObjectId(id)});
+                
+                if(!booking){
+                    return res.status(404).send({ message: 'Parcel not found'});
+                }
+
+                res.send(booking);
+            } catch (error) {
+                res.status(500).send({message: "Internal server error", error})
+            }
+        })
+
 
         // Post booking data
         app.post('/bookings', async (req, res) => {
@@ -200,6 +268,7 @@ async function run() {
                 res.status(500).send({ message: 'Failed to create booking' });
             }
         })
+
 
 
         // Send a ping to confirm a successful connection
