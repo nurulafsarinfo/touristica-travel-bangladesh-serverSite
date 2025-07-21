@@ -1,12 +1,16 @@
 require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
-const { MongoClient, ServerApiVersion } = require('mongodb');
+const { MongoClient, ServerApiVersion, ObjectId } = require('mongodb');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-app.use(cors());
+
+app.use(cors({
+    origin: ["http://localhost:5173",],
+    credentials: true,
+}));
 app.use(express.json());
 
 
@@ -26,7 +30,9 @@ async function run() {
     try {
         const db = client.db('touristicaDB');
         const travellersCollection = db.collection('travellers');
-        const beGuideRequest = db.collection('beGuideReq');
+        const guidesCollection = db.collection('beGuideReq');
+        const packagesCollection = db.collection('allPackages');
+        const bookingsCollection = db.collection('allBookings')
 
         app.get('/users/:email/role', async (req, res) => {
             try {
@@ -115,6 +121,85 @@ async function run() {
         });
 
 
+
+        // Get all trips/packages 
+        app.get('/packages', async (req, res) => {
+            try {
+                const result = await packagesCollection.find().toArray();
+                res.send(result);
+            } catch (err) {
+                res.status(500).send({ error: 'Failed to fetch random packages' });
+            }
+        })
+
+        // Get random packages 
+        app.get('/packages/random', async (req, res) => {
+            try {
+                const result = await packagesCollection.aggregate([{ $sample: { size: 3 } }]).toArray();
+                res.send(result);
+            } catch (err) {
+                res.status(500).send({ error: 'Failed to fetch random packages' });
+            }
+        })
+
+        // for single package 
+        app.get('/packages/:id', async (req, res) => {
+            const id = req.params.id;
+            const query = { _id: new ObjectId(id) };
+
+            try {
+                const result = await packagesCollection.findOne(query);
+                if (!result) {
+                    return res.status(404).send({ error: 'Packages not found!' });
+                }
+                res.send(result);
+            } catch (err) {
+                res.status(500).send({ error: 'Failed to fetch package by ID' });
+            }
+        })
+
+
+        // for all guides
+        app.get('/allGuides', async (req, res) => {
+            const query = { status: "guide" };
+            try {
+                const result = await guidesCollection.find(query).toArray();
+                res.send(result);
+            } catch (err) {
+                res.status(500).send({ message: 'Failled to find all guides!' });
+            }
+        })
+
+
+        // random guides 
+        app.get('/guides/random', async (req, res) => {
+            try {
+                const pipeline = [
+                    { $match: { status: 'guide' } },
+                    { $sample: { size: 6 } }
+                ];
+
+                const result = await guidesCollection.aggregate(pipeline).toArray();
+
+                res.send(result);
+            } catch (err) {
+                res.status(500).send({ error: 'Failed to fetch random guides' })
+            }
+
+        })
+
+
+        // Post booking data
+        app.post('/bookings', async (req, res) => {
+            try {
+                const data = req.body;
+                const result = await bookingsCollection.insertOne(data);
+                res.status(201).send(result);
+            } catch (error) {
+                console.error("Failed to create booking", error);
+                res.status(500).send({ message: 'Failed to create booking' });
+            }
+        })
 
 
         // Send a ping to confirm a successful connection
