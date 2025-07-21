@@ -34,7 +34,8 @@ async function run() {
         const travellersCollection = db.collection('travellers');
         const guidesCollection = db.collection('beGuideReq');
         const packagesCollection = db.collection('allPackages');
-        const bookingsCollection = db.collection('allBookings')
+        const bookingsCollection = db.collection('allBookings');
+        const paymentsCollection = db.collection('allPaymentsData');
 
         app.get('/users/:email/role', async (req, res) => {
             try {
@@ -290,6 +291,32 @@ async function run() {
 
 
         })
+
+        app.post('/payments', async (req, res) => {
+            try{
+                const paymentData = req.body;
+
+                const paymentResult = await paymentsCollection.insertOne(paymentData);
+
+                const bookingId = paymentData.bookingId;
+                if(!bookingId) {
+                    return res.status(400).send({message: 'Booking ID is required.'})
+                }
+                const query = {_id: new ObjectId(bookingId)};
+                const updateDoc = {
+                    $set: {
+                        status: 'paid'
+                    }
+                }
+
+                await bookingsCollection.updateOne(query, updateDoc);
+
+                res.status(201).send(paymentResult);
+            } catch (error) {
+                console.error('Failed to proccess payment:', error);
+                res.status(500).send({message: 'Internal server error'})
+            }
+            })
 
 
 
