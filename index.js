@@ -1,6 +1,9 @@
 require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
+const multer = require('multer');
+const axios = require('axios');
+const FormData = require('form-data');
 const { MongoClient, ServerApiVersion, ObjectId } = require('mongodb');
 
 const app = express();
@@ -8,9 +11,12 @@ const PORT = process.env.PORT || 5000;
 
 const stripe = require('stripe')(process.env.PAYMENT_GATEWAY_KEY);
 
+const storage = multer.memoryStorage();
+const upload = multer({ storage: storage });
+
 
 app.use(cors({
-    origin: ["http://localhost:5173",],
+    origin: ["http://localhost:5173"],
     credentials: true,
 }));
 
@@ -36,6 +42,7 @@ async function run() {
         const packagesCollection = db.collection('allPackages');
         const bookingsCollection = db.collection('allBookings');
         const paymentsCollection = db.collection('allPaymentsData');
+        const storyCollection = db.collection('stories');
 
         app.get('/users/:email/role', async (req, res) => {
             try {
@@ -233,11 +240,11 @@ async function run() {
         })
 
         // update booking data
-        app.patch('/bookings/cancel/:id', async (req, res) =>{ 
+        app.patch('/bookings/cancel/:id', async (req, res) => {
             const id = req.params.id;
-            const query = {_id: new ObjectId(id)};
+            const query = { _id: new ObjectId(id) };
             const updateDoc = {
-                $set: {status: 'cancelled'}
+                $set: { status: 'cancelled' }
             }
 
             const result = await bookingsCollection.updateOne(query, updateDoc)
@@ -245,17 +252,17 @@ async function run() {
         })
 
         app.get('/booking/:id', async (req, res) => {
-            try{
+            try {
                 const id = req.params.id;
-                const booking = await bookingsCollection.findOne({_id: new ObjectId(id)});
-                
-                if(!booking){
-                    return res.status(404).send({ message: 'Parcel not found'});
+                const booking = await bookingsCollection.findOne({ _id: new ObjectId(id) });
+
+                if (!booking) {
+                    return res.status(404).send({ message: 'Parcel not found' });
                 }
 
                 res.send(booking);
             } catch (error) {
-                res.status(500).send({message: "Internal server error", error})
+                res.status(500).send({ message: "Internal server error", error })
             }
         })
 
@@ -275,10 +282,10 @@ async function run() {
 
 
         app.post('/create-payment-intent', async (req, res) => {
-            const {price} = req.body;
+            const { price } = req.body;
 
             const amount = parseInt(price * 100);  // amount in cent
-            
+
             const paymentIntent = await stripe.paymentIntents.create({
                 amount,
                 currency: 'usd',
@@ -293,16 +300,16 @@ async function run() {
         })
 
         app.post('/payments', async (req, res) => {
-            try{
+            try {
                 const paymentData = req.body;
 
                 const paymentResult = await paymentsCollection.insertOne(paymentData);
 
                 const bookingId = paymentData.bookingId;
-                if(!bookingId) {
-                    return res.status(400).send({message: 'Booking ID is required.'})
+                if (!bookingId) {
+                    return res.status(400).send({ message: 'Booking ID is required.' })
                 }
-                const query = {_id: new ObjectId(bookingId)};
+                const query = { _id: new ObjectId(bookingId) };
                 const updateDoc = {
                     $set: {
                         status: 'paid'
@@ -314,9 +321,60 @@ async function run() {
                 res.status(201).send(paymentResult);
             } catch (error) {
                 console.error('Failed to proccess payment:', error);
-                res.status(500).send({message: 'Internal server error'})
+                res.status(500).send({ message: 'Internal server error' })
             }
-            })
+        })
+
+
+        // // add stories
+        // app.post('/stories', async (req, res) => {
+        //     const storyData = req.body;
+        //     const result = await storyCollection.insertOne(storyData);
+        //     res.send(result);
+        // })
+
+
+
+// 'add stories' রুটটি এভাবে আপডেট করুন
+app.post('/stories', upload.array('images', 5), async (req, res) => {
+    try {
+        const { title, storyText, authorName } = req.body;
+        const images = req.files;
+
+        if (!title || !storyText || !images || images.length === 0) {
+            return res.status(400).send({ message: 'Title, story, and images are required.' });
+        }
+
+        // প্রতিটি ছবিকে ImgBB-তে আপলোড করার জন্য Promise তৈরি করুন
+        const uploadPromises = images.map(image => {
+            const formData = new FormData();
+            formData.append('image', image.buffer.toString('base64'));
+            return axios.post(`https://api.imgbb.com/1/upload?key=${process.env.IMGBB_API_KEY}`, formData);
+        });
+
+        // সব ছবি একসাথে আপলোড হওয়ার জন্য অপেক্ষা করুন
+        const uploadResponses = await Promise.all(uploadPromises);
+
+        // আপলোড হওয়া ছবিগুলোর URL গুলো সংগ্রহ করুন
+        const imageUrls = uploadResponses.map(response => response.data.data.url);
+
+        // ডাটাবেজে সেভ করার জন্য চূড়ান্ত অবজেক্ট তৈরি করুন
+        const newStory = {
+            title,
+            storyText,
+            authorName,
+            images: imageUrls, // এখন এখানে ImgBB-এর URL গুলো থাকবে
+            createdAt: new Date(),
+        };
+
+        const result = await storyCollection.insertOne(newStory);
+        res.status(201).send(result);
+
+    } catch (error) {
+        console.error("Error uploading story:", error.response ? error.response.data : error.message);
+        res.status(500).send({ message: 'Failed to upload story.' });
+    }
+});
 
 
 
