@@ -106,9 +106,9 @@ async function run() {
         // guide request 
         app.post('/beGuideRequest', async (req, res) => {
             try {
-                const { title, reason, cvLink, name, email } = req.body;
+                const { title, reason, cvLink, name, experience, guideEmail, photoURL } = req.body;
 
-                if (!title || !reason || !cvLink || !email) {
+                if (!title || !reason || !cvLink || !guideEmail) {
                     return res.status(400).json({ message: 'All fields are required' });
                 }
 
@@ -117,7 +117,9 @@ async function run() {
                     reason,
                     cvLink,
                     name,
-                    email,
+                    guideEmail,
+                    experience,
+                    photoURL,
                     status: 'pending', // default
                     createdAt: new Date()
                 };
@@ -326,15 +328,6 @@ async function run() {
         })
 
 
-        // // add stories
-        // app.post('/stories', async (req, res) => {
-        //     const storyData = req.body;
-        //     const result = await storyCollection.insertOne(storyData);
-        //     res.send(result);
-        // })
-
-
-
         // 'add stories' রুটটি এভাবে আপডেট করুন
         app.post('/stories', upload.array('images', 5), async (req, res) => {
             try {
@@ -376,8 +369,18 @@ async function run() {
             }
         });
 
+        // get all stories
+        app.get('/all-stories', async (req, res) => {
+            try {
+                const result = await storyCollection.find().toArray();
+                res.send(result);
+            } catch (err) {
+                res.status(500).send({ message: 'Failed to get stories!' })
+            }
+        })
 
-        // // get all stories
+
+        // // get stories by id
         app.get('/stories/:id', async (req, res) => {
             try {
                 const id = req.params.id;
@@ -386,27 +389,32 @@ async function run() {
                 const result = await storyCollection.findOne(query);
                 res.send(result);
             } catch (err) {
-                res.status(500).send({ message: 'Failed to upload story.' });
+                res.status(500).send({ message: 'Failed to get story by ID.' });
             }
         })
 
-        // get stories by email
+
+
+        // Get stories (all, random, or by email)
         app.get('/stories', async (req, res) => {
             try {
-                const email = req.params.email;
-                const query = { email: email };
+                // req.params.email এর বদলে req.query.email ব্যবহার করুন
+                const email = req.query.email;
 
                 if (email) {
+                    const query = { authorName: email };
                     const result = await storyCollection.find(query).toArray();
                     return res.send(result);
                 }
 
                 const result = await storyCollection.find().toArray();
                 res.send(result);
+
             } catch (err) {
-                res.status(500).send({ message: 'Failed to upload story.' });
+                console.error("Failed to get stories:", err);
+                res.status(500).send({ message: 'Failed to get stories.' });
             }
-        })
+        });
 
         // Delete a story by its ID
         app.delete('/stories/:id', async (req, res) => {
