@@ -335,46 +335,129 @@ async function run() {
 
 
 
-// 'add stories' রুটটি এভাবে আপডেট করুন
-app.post('/stories', upload.array('images', 5), async (req, res) => {
-    try {
-        const { title, storyText, authorName } = req.body;
-        const images = req.files;
+        // 'add stories' রুটটি এভাবে আপডেট করুন
+        app.post('/stories', upload.array('images', 5), async (req, res) => {
+            try {
+                const { title, storyText, authorName } = req.body;
+                const images = req.files;
 
-        if (!title || !storyText || !images || images.length === 0) {
-            return res.status(400).send({ message: 'Title, story, and images are required.' });
-        }
+                if (!title || !storyText || !images || images.length === 0) {
+                    return res.status(400).send({ message: 'Title, story, and images are required.' });
+                }
 
-        // প্রতিটি ছবিকে ImgBB-তে আপলোড করার জন্য Promise তৈরি করুন
-        const uploadPromises = images.map(image => {
-            const formData = new FormData();
-            formData.append('image', image.buffer.toString('base64'));
-            return axios.post(`https://api.imgbb.com/1/upload?key=${process.env.IMGBB_API_KEY}`, formData);
+                // প্রতিটি ছবিকে ImgBB-তে আপলোড করার জন্য Promise তৈরি করুন
+                const uploadPromises = images.map(image => {
+                    const formData = new FormData();
+                    formData.append('image', image.buffer.toString('base64'));
+                    return axios.post(`https://api.imgbb.com/1/upload?key=${process.env.IMGBB_API_KEY}`, formData);
+                });
+
+                // সব ছবি একসাথে আপলোড হওয়ার জন্য অপেক্ষা করুন
+                const uploadResponses = await Promise.all(uploadPromises);
+
+                // আপলোড হওয়া ছবিগুলোর URL গুলো সংগ্রহ করুন
+                const imageUrls = uploadResponses.map(response => response.data.data.url);
+
+                // ডাটাবেজে সেভ করার জন্য চূড়ান্ত অবজেক্ট তৈরি করুন
+                const newStory = {
+                    title,
+                    storyText,
+                    authorName,
+                    images: imageUrls, // এখন এখানে ImgBB-এর URL গুলো থাকবে
+                    createdAt: new Date(),
+                };
+
+                const result = await storyCollection.insertOne(newStory);
+                res.status(201).send(result);
+
+            } catch (error) {
+                console.error("Error uploading story:", error.response ? error.response.data : error.message);
+                res.status(500).send({ message: 'Failed to upload story.' });
+            }
         });
 
-        // সব ছবি একসাথে আপলোড হওয়ার জন্য অপেক্ষা করুন
-        const uploadResponses = await Promise.all(uploadPromises);
 
-        // আপলোড হওয়া ছবিগুলোর URL গুলো সংগ্রহ করুন
-        const imageUrls = uploadResponses.map(response => response.data.data.url);
+        // // get all stories
+        app.get('/stories/:id', async (req, res) => {
+            try {
+                const id = req.params.id;
+                const query = { _id: new ObjectId(id) };
 
-        // ডাটাবেজে সেভ করার জন্য চূড়ান্ত অবজেক্ট তৈরি করুন
-        const newStory = {
-            title,
-            storyText,
-            authorName,
-            images: imageUrls, // এখন এখানে ImgBB-এর URL গুলো থাকবে
-            createdAt: new Date(),
-        };
+                const result = await storyCollection.findOne(query);
+                res.send(result);
+            } catch (err) {
+                res.status(500).send({ message: 'Failed to upload story.' });
+            }
+        })
 
-        const result = await storyCollection.insertOne(newStory);
-        res.status(201).send(result);
+        // get stories by email
+        app.get('/stories', async (req, res) => {
+            try {
+                const email = req.params.email;
+                const query = { email: email };
 
-    } catch (error) {
-        console.error("Error uploading story:", error.response ? error.response.data : error.message);
-        res.status(500).send({ message: 'Failed to upload story.' });
-    }
-});
+                if (email) {
+                    const result = await storyCollection.find(query).toArray();
+                    return res.send(result);
+                }
+
+                const result = await storyCollection.find().toArray();
+                res.send(result);
+            } catch (err) {
+                res.status(500).send({ message: 'Failed to upload story.' });
+            }
+        })
+
+        // Delete a story by its ID
+        app.delete('/stories/:id', async (req, res) => {
+            try {
+                const id = req.params.id;
+                const query = { _id: new ObjectId(id) };
+                const result = await storyCollection.deleteOne(query);
+                res.send(result);
+            } catch (error) {
+                res.status(500).send({ message: 'Failed to delete story.' });
+            }
+        });
+
+        // update story 
+        app.patch('/stories/:id', async (req, res) => {
+            const storyId = req.params.id;
+            const { title, storyText, imagesToRemove, newImageUrls } = req.body;
+
+            try {
+                const query = { _id: new ObjectId(storyId) };
+                const currentStory = await storyCollection.findOne(query);
+
+                if (!currentStory) {
+                    return res.status(404).send({ message: 'Story not found!' });
+                }
+
+                const remainingImages = currentStory.images.filter(img => !imagesToRemove.includes(img));
+
+                const updatedImages = [...remainingImages, ...newImageUrls];
+
+                const updateDoc = {
+                    $set: {
+                        title,
+                        storyText,
+                        images: updatedImages,
+                        updatedAt: new Date().toISOString()
+                    }
+                }
+
+                const result = await storyCollection.updateOne(query, updateDoc);
+
+                res.send({
+                    message: 'Story updated successfully',
+                    modifiedCount: result.modifiedCount
+                })
+
+            } catch (error) {
+                console.error('Error updating story:', error);
+                res.status(500).send({ message: 'Internal server error' });
+            }
+        })
 
 
 
