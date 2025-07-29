@@ -407,7 +407,8 @@ async function run() {
                     return res.send(result);
                 }
 
-                const result = await storyCollection.find().toArray();
+                const result = await storyCollection.aggregate([{ $sample: { size: 4 } }]).toArray();
+
                 res.send(result);
 
             } catch (err) {
@@ -427,6 +428,9 @@ async function run() {
                 res.status(500).send({ message: 'Failed to delete story.' });
             }
         });
+
+
+
 
         // update story 
         app.patch('/stories/:id', async (req, res) => {
@@ -466,6 +470,67 @@ async function run() {
                 res.status(500).send({ message: 'Internal server error' });
             }
         })
+
+        // get assigned tour by email 
+        app.get('/assigned-tours/:email', async (req, res) => {
+            try {
+                const email = req.params.email;
+                const query = { toureGuideEmail: email };
+                const assignedTours = await bookingsCollection.find(query).toArray();
+                res.send(assignedTours);
+
+            } catch (err) {
+                res.status(500).send({ message: 'Failed to fetch assigned tours.' });
+            }
+
+        })
+
+        // update guides assigned tour list 
+        app.patch('/bookings/update-status/:id', async (req, res) => {
+            const id = req.params.id;
+            const { newStatus } = req.body;
+
+            try {
+                const query = { _id: new ObjectId(id) };
+                const updateDoc = {
+                    $set: { status: newStatus }
+                }
+
+                const result = await bookingsCollection.updateOne(query, updateDoc);
+
+                res.send(result);
+
+            } catch (err) {
+                res.status(500).send({ message: 'Failed to update booking' })
+            }
+        })
+
+
+        // get state for admin managment data
+        app.get('/admin/stats', async (req, res) => {
+            try {
+                const totalPayments = await paymentsCollection.aggregate([
+                    { $group: { _id: null, total: { $sum: "$price" } } }
+                ]).toArray();
+
+                const totalGuides = await travellersCollection.countDocuments({ role: 'guide' });
+                const totalClients = await travellersCollection.countDocuments({ role: 'traveller' });
+                const totalPackages = await packagesCollection.estimatedDocumentCount();
+                const totalStories = await storyCollection.estimatedDocumentCount();
+
+                res.send({
+                    totalPayments: totalPayments[0]?.total || 0,
+                    totalGuides,
+                    totalClients,
+                    totalPackages,
+                    totalStories
+                });
+            } catch (err) {
+                console.error("❌ Admin Stats Error:", err);
+                res.status(500).send({ message: "Failed to fetch admin stats", error: err.message });
+            }
+        });
+
 
 
 
