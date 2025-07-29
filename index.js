@@ -545,6 +545,63 @@ async function run() {
 
 
 
+        // 1. Get all users with search and filter functionality
+        app.get('/users', async (req, res) => {
+            try {
+                const { search, role } = req.query;
+                let query = {};
+
+                if (search) {
+                    query.$or = [
+                        { name: { $regex: search, $options: 'i' } },
+                        { email: { $regex: search, $options: 'i' } }
+                    ];
+                }
+
+                // Add role filter to the query if provided
+                if (role && role !== 'all') {
+                    query.role = role;
+                }
+
+                const users = await travellersCollection.find(query).toArray();
+                res.send(users);
+
+            } catch (error) {
+                console.error("Failed to fetch users:", error);
+                res.status(500).send({ message: 'Failed to fetch users.' });
+            }
+        });
+
+        // 2. Update a user's role
+        app.patch('/users/role/:id', async (req, res) => {
+            try {
+                const { id } = req.params;
+                const { newRole } = req.body;
+
+                if (!['tourist', 'guide', 'admin'].includes(newRole)) {
+                    return res.status(400).send({ message: 'Invalid role specified.' });
+                }
+
+                const filter = { _id: new ObjectId(id) };
+                const updateDoc = {
+                    $set: {
+                        role: newRole
+                    }
+                };
+
+                const result = await travellersCollection.updateOne(filter, updateDoc);
+                res.send(result);
+
+            } catch (error) {
+                console.error("Failed to update user role:", error);
+                res.status(500).send({ message: 'Failed to update user role.' });
+            }
+        });
+
+
+
+
+
 
         // Send a ping to confirm a successful connection
         await client.db("admin").command({ ping: 1 });
