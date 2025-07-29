@@ -531,6 +531,18 @@ async function run() {
             }
         });
 
+        // admin post packages
+        app.post('/packages', async (req, res) => {
+            try {
+
+                const packageData = req.body;
+                const result = await packagesCollection.insertOne(packageData);
+                res.send(result)
+            } catch (err) {
+                res.status(500).send({ message: "Failed to post packages data!" });
+            }
+        })
+
 
 
 
