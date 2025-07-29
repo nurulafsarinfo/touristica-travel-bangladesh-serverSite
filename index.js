@@ -16,7 +16,7 @@ const upload = multer({ storage: storage });
 
 
 app.use(cors({
-    origin: ["http://localhost:5173"],
+    origin: ["http://localhost:5173", "https://touristica-travels.web.app"],
     credentials: true,
 }));
 
@@ -599,12 +599,114 @@ async function run() {
         });
 
 
+        // for manage candidates
+        app.get('/guide-applications', async (req, res) => {
+            try {
+                const page = parseInt(req.query.page) || 1;
+                const limit = 10;
+                const skip = (page - 1) * limit;
+
+                const totalcount = await guidesCollection.estimatedDocumentCount({});
+
+                const applications = await guidesCollection.find()
+                    .skip(skip)
+                    .limit(limit)
+                    .toArray();
+
+                res.send({ applications, totalcount });
+            } catch (err) {
+                console.error("Failed to fetch guide applications:", error);
+                res.status(500).send({ message: 'Failed to fetch applications.' });
+            }
+        })
+
+
+
+        // 2. Accept an application: Change user role to 'guide' and delete the application
+
+        app.patch('/guide-applications/accept/:id', async (req, res) => {
+            try {
+                const applicationId = req.params.id;
+                const { applicantEmail } = req.body;
+                if (!applicantEmail) {
+                    return res.status(400).send({ message: 'Applicant email is required.' });
+                }
+
+                // Step 1: Find the application to get the details
+                const application = await guidesCollection.findOne({ _id: new ObjectId(applicationId) });
+
+                if (!application) {
+                    return res.status(404).send({ message: 'Application not found.' });
+                }
+
+                // Step 2: Find the user in travellersCollection and update their role and details
+                const userFilter = { email: applicantEmail };
+                const updateDoc = {
+                    $set: {
+                        role: 'guide',
+                        reason: application.reason,
+                        photoURL: application.photoURL,
+                        experience: application.experience,
+                        title: application.title,
+                    }
+                };
+                const updateUserResult = await travellersCollection.updateOne(userFilter, updateDoc);
+                if (updateUserResult.matchedCount === 0) {
+                    return res.status(404).send({ message: 'Applicant not found in users collection.' });
+                }
+                // Step 3: Delete the application from guidesCollection
+                const applicationFilter = { _id: new ObjectId(applicationId) };
+                const deleteResult = await guidesCollection.deleteOne(applicationFilter);
+                res.send({ updateUserResult, deleteResult });
+            } catch (error) {
+                console.error("Failed to accept application:", error);
+                res.status(500).send({ message: 'Failed to accept application.' });
+            }
+        });
+
+
+
+
+
+        app.delete('/guide-applications/reject/:id', async (req, res) => {
+            try {
+                const applicationId = req.params.id;
+                const filter = { _id: new ObjectId(applicationId) };
+                const result = await guidesCollection.deleteOne(filter);
+                res.send(result);
+            } catch (error) {
+                console.error("Failed to reject application:", error);
+                res.status(500).send({ message: 'Failed to reject application.' });
+            }
+
+        })
+
+
+        // Get the total number of bookings for a specific user
+        app.get('/bookings/count/:email', async (req, res) => {
+            try {
+                const email = req.params.email;
+                if (!email) {
+                    return res.status(400).send({ message: 'Email parameter is required!' });
+                }
+
+                const query = { email: email };
+                const count = await bookingsCollection.countDocuments(query);
+
+                res.send({ count })
+            } catch (err) {
+                console.error('Failed to get booking count', err);
+                res.status(500).send({ message: 'Failed to get booking count.' });
+            }
+        })
+
+
 
 
 
 
         // Send a ping to confirm a successful connection
-        await client.db("admin").command({ ping: 1 });
+        // await client.db("admin").command({ ping: 1 });
         console.log("Pinged your deployment. You successfully connected to MongoDB!");
     } finally {
 
