@@ -193,7 +193,7 @@ async function run() {
         })
 
         // Get random packages 
-        app.get('/packages/random', verifyToken, async (req, res) => {
+        app.get('/packages/random', async (req, res) => {
             try {
                 const result = await packagesCollection.aggregate([{ $sample: { size: 3 } }]).toArray();
                 res.send(result);
@@ -220,7 +220,7 @@ async function run() {
 
 
         // for all guides
-        app.get('/allGuides', verifyToken, async (req, res) => {
+        app.get('/allGuides', async (req, res) => {
             const query = { status: "guide" };
             try {
                 const result = await guidesCollection.find(query).toArray();
@@ -232,7 +232,7 @@ async function run() {
 
 
         // random guides 
-        app.get('/guides/random', verifyToken, async (req, res) => {
+        app.get('/guides/random', async (req, res) => {
             try {
                 const pipeline = [
                     { $match: { status: 'guide' } },
@@ -372,8 +372,8 @@ async function run() {
         })
 
 
-        // 'add stories' রুটটি এভাবে আপডেট করুন
-        app.post('/stories',verifyToken, upload.array('images', 5), async (req, res) => {
+        // 'add stories'
+        app.post('/stories', upload.array('images', 5), async (req, res) => {
             try {
                 const { title, storyText, authorName } = req.body;
                 const images = req.files;
@@ -414,7 +414,7 @@ async function run() {
         });
 
         // get all stories
-        app.get('/all-stories',verifyToken, async (req, res) => {
+        app.get('/all-stories', async (req, res) => {
             try {
                 const result = await storyCollection.find().toArray();
                 res.send(result);
@@ -440,7 +440,7 @@ async function run() {
 
 
         // Get stories (all, random, or by email)
-        app.get('/stories', verifyToken, async (req, res) => {
+        app.get('/stories', async (req, res) => {
             try {
                 // req.params.email এর বদলে req.query.email ব্যবহার করুন
                 const email = req.query.email;
