@@ -44,6 +44,18 @@ const verifyToken = (req, res, next) => {
 };
 
 
+const verifyAdmin = async (req, res, next) => {
+    const email = req.decoded.email;
+    const query = {email: email};
+    const user = await travellersCollection.findOne(query);
+
+    if(!user || user.role !== 'admin') {
+        return res.status(403).send({ message: 'Forbidden access! '});
+    }
+    next();
+}
+
+
 
 
 const uri = `mongodb+srv://${process.env.DB_USER}:${process.env.DB_PASS}@cluster0.pebgaij.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0`;
@@ -81,11 +93,6 @@ async function run() {
 
             res.send({token});
         })
-
-
-
-
-
 
 
         app.get('/users/:email/role', verifyToken, async (req, res) => {
@@ -551,7 +558,7 @@ async function run() {
 
 
         // get state for admin managment data
-        app.get('/admin/stats', async (req, res) => {
+        app.get('/admin/stats',verifyToken, verifyAdmin, async (req, res) => {
             try {
                 const totalPayments = await paymentsCollection.aggregate([
                     { $group: { _id: null, total: { $sum: "$price" } } }
@@ -590,7 +597,7 @@ async function run() {
 
 
         // 1. Get all users with search and filter functionality
-        app.get('/users', verifyToken, async (req, res) => {
+        app.get('/users', verifyToken, verifyAdmin, async (req, res) => {
             try {
                 const { search, role } = req.query;
                 let query = {};
@@ -617,7 +624,7 @@ async function run() {
         });
 
         // 2. Update a user's role
-        app.patch('/users/role/:id', verifyToken, async (req, res) => {
+        app.patch('/users/role/:id', verifyToken, verifyAdmin, async (req, res) => {
             try {
                 const { id } = req.params;
                 const { newRole } = req.body;
@@ -644,7 +651,7 @@ async function run() {
 
 
         // for manage candidates
-        app.get('/guide-applications',verifyToken, async (req, res) => {
+        app.get('/guide-applications',verifyToken, verifyAdmin, async (req, res) => {
             try {
                 const page = parseInt(req.query.page) || 1;
                 const limit = 10;
@@ -668,7 +675,7 @@ async function run() {
 
         // 2. Accept an application: Change user role to 'guide' and delete the application
 
-        app.patch('/guide-applications/accept/:id', async (req, res) => {
+        app.patch('/guide-applications/accept/:id',verifyToken, verifyAdmin, async (req, res) => {
             try {
                 const applicationId = req.params.id;
                 const { applicantEmail } = req.body;
@@ -712,7 +719,7 @@ async function run() {
 
 
 
-        app.delete('/guide-applications/reject/:id', async (req, res) => {
+        app.delete('/guide-applications/reject/:id', verifyToken, verifyAdmin, async (req, res) => {
             try {
                 const applicationId = req.params.id;
                 const filter = { _id: new ObjectId(applicationId) };
