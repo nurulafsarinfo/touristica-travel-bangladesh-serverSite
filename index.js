@@ -5,6 +5,7 @@ const multer = require('multer');
 const axios = require('axios');
 const FormData = require('form-data');
 const { MongoClient, ServerApiVersion, ObjectId } = require('mongodb');
+const jwt = require('jsonwebtoken');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -21,6 +22,27 @@ app.use(cors({
 }));
 
 app.use(express.json());
+
+
+const verifyToken = (req, res, next) => {
+    const authHeader = req.headers.authorization;
+    if(!authHeader){
+        return res.status(401).send({message: 'Unauthorized access'});
+    }
+
+    const token = authHeader.split(' ')[1];
+
+    // identify token 
+    jwt.verify(token, process.env.ACCESS_TOKEN_SECRET, (err, decoded) => {
+        if(err) {
+            return res.status(403).send({message: 'Forbidden access'});
+        }
+        req.decoded = decoded;
+
+        next();
+    });
+};
+
 
 
 
@@ -44,7 +66,29 @@ async function run() {
         const paymentsCollection = db.collection('allPaymentsData');
         const storyCollection = db.collection('stories');
 
-        app.get('/users/:email/role', async (req, res) => {
+
+
+
+        // for jwt token
+        app.post('/jwt', async (req, res) => {
+            const user = req.body;
+
+            // making token
+            // jwt.sign(payload, secret_key, options)
+            const token = jwt.sign(user, process.env.ACCESS_TOKEN_SECRET, {
+                expiresIn: '2h'
+            });
+
+            res.send({token});
+        })
+
+
+
+
+
+
+
+        app.get('/users/:email/role', verifyToken, async (req, res) => {
             try {
                 const email = req.params.email;
                 if (!email) {
@@ -104,7 +148,7 @@ async function run() {
 
 
         // guide request 
-        app.post('/beGuideRequest', async (req, res) => {
+        app.post('/beGuideRequest', verifyToken, async (req, res) => {
             try {
                 const { title, reason, cvLink, name, experience, guideEmail, photoURL } = req.body;
 
@@ -139,7 +183,7 @@ async function run() {
 
 
         // Get all trips/packages 
-        app.get('/packages', async (req, res) => {
+        app.get('/packages', verifyToken, async (req, res) => {
             try {
                 const result = await packagesCollection.find().toArray();
                 res.send(result);
@@ -149,7 +193,7 @@ async function run() {
         })
 
         // Get random packages 
-        app.get('/packages/random', async (req, res) => {
+        app.get('/packages/random', verifyToken, async (req, res) => {
             try {
                 const result = await packagesCollection.aggregate([{ $sample: { size: 3 } }]).toArray();
                 res.send(result);
@@ -159,7 +203,7 @@ async function run() {
         })
 
         // for single package 
-        app.get('/packages/:id', async (req, res) => {
+        app.get('/packages/:id', verifyToken, async (req, res) => {
             const id = req.params.id;
             const query = { _id: new ObjectId(id) };
 
@@ -176,7 +220,7 @@ async function run() {
 
 
         // for all guides
-        app.get('/allGuides', async (req, res) => {
+        app.get('/allGuides', verifyToken, async (req, res) => {
             const query = { status: "guide" };
             try {
                 const result = await guidesCollection.find(query).toArray();
@@ -188,7 +232,7 @@ async function run() {
 
 
         // random guides 
-        app.get('/guides/random', async (req, res) => {
+        app.get('/guides/random', verifyToken, async (req, res) => {
             try {
                 const pipeline = [
                     { $match: { status: 'guide' } },
@@ -204,7 +248,7 @@ async function run() {
 
         })
 
-        app.get('/guides/:id', async (req, res) => {
+        app.get('/guides/:id', verifyToken, async (req, res) => {
             const id = req.params.id;
 
             // Validate ObjectId
@@ -227,7 +271,7 @@ async function run() {
             }
         });
 
-        app.get('/bookings', async (req, res) => {
+        app.get('/bookings', verifyToken, async (req, res) => {
             try {
                 const email = req.query.email;
                 if (!email) {
@@ -242,7 +286,7 @@ async function run() {
         })
 
         // update booking data
-        app.patch('/bookings/cancel/:id', async (req, res) => {
+        app.patch('/bookings/cancel/:id', verifyToken, async (req, res) => {
             const id = req.params.id;
             const query = { _id: new ObjectId(id) };
             const updateDoc = {
@@ -253,7 +297,7 @@ async function run() {
             res.send(result);
         })
 
-        app.get('/booking/:id', async (req, res) => {
+        app.get('/booking/:id', verifyToken, async (req, res) => {
             try {
                 const id = req.params.id;
                 const booking = await bookingsCollection.findOne({ _id: new ObjectId(id) });
@@ -270,7 +314,7 @@ async function run() {
 
 
         // Post booking data
-        app.post('/bookings', async (req, res) => {
+        app.post('/bookings',verifyToken, async (req, res) => {
             try {
                 const data = req.body;
                 const result = await bookingsCollection.insertOne(data);
@@ -329,7 +373,7 @@ async function run() {
 
 
         // 'add stories' রুটটি এভাবে আপডেট করুন
-        app.post('/stories', upload.array('images', 5), async (req, res) => {
+        app.post('/stories',verifyToken, upload.array('images', 5), async (req, res) => {
             try {
                 const { title, storyText, authorName } = req.body;
                 const images = req.files;
@@ -370,7 +414,7 @@ async function run() {
         });
 
         // get all stories
-        app.get('/all-stories', async (req, res) => {
+        app.get('/all-stories',verifyToken, async (req, res) => {
             try {
                 const result = await storyCollection.find().toArray();
                 res.send(result);
@@ -381,7 +425,7 @@ async function run() {
 
 
         // // get stories by id
-        app.get('/stories/:id', async (req, res) => {
+        app.get('/stories/:id',verifyToken, async (req, res) => {
             try {
                 const id = req.params.id;
                 const query = { _id: new ObjectId(id) };
@@ -396,7 +440,7 @@ async function run() {
 
 
         // Get stories (all, random, or by email)
-        app.get('/stories', async (req, res) => {
+        app.get('/stories', verifyToken, async (req, res) => {
             try {
                 // req.params.email এর বদলে req.query.email ব্যবহার করুন
                 const email = req.query.email;
@@ -418,7 +462,7 @@ async function run() {
         });
 
         // Delete a story by its ID
-        app.delete('/stories/:id', async (req, res) => {
+        app.delete('/stories/:id', verifyToken, async (req, res) => {
             try {
                 const id = req.params.id;
                 const query = { _id: new ObjectId(id) };
@@ -433,7 +477,7 @@ async function run() {
 
 
         // update story 
-        app.patch('/stories/:id', async (req, res) => {
+        app.patch('/stories/:id', verifyToken, async (req, res) => {
             const storyId = req.params.id;
             const { title, storyText, imagesToRemove, newImageUrls } = req.body;
 
@@ -472,7 +516,7 @@ async function run() {
         })
 
         // get assigned tour by email 
-        app.get('/assigned-tours/:email', async (req, res) => {
+        app.get('/assigned-tours/:email', verifyToken, async (req, res) => {
             try {
                 const email = req.params.email;
                 const query = { toureGuideEmail: email };
@@ -486,7 +530,7 @@ async function run() {
         })
 
         // update guides assigned tour list 
-        app.patch('/bookings/update-status/:id', async (req, res) => {
+        app.patch('/bookings/update-status/:id',verifyToken, async (req, res) => {
             const id = req.params.id;
             const { newStatus } = req.body;
 
@@ -532,7 +576,7 @@ async function run() {
         });
 
         // admin post packages
-        app.post('/packages', async (req, res) => {
+        app.post('/packages',verifyToken, async (req, res) => {
             try {
 
                 const packageData = req.body;
@@ -546,7 +590,7 @@ async function run() {
 
 
         // 1. Get all users with search and filter functionality
-        app.get('/users', async (req, res) => {
+        app.get('/users', verifyToken, async (req, res) => {
             try {
                 const { search, role } = req.query;
                 let query = {};
@@ -573,7 +617,7 @@ async function run() {
         });
 
         // 2. Update a user's role
-        app.patch('/users/role/:id', async (req, res) => {
+        app.patch('/users/role/:id', verifyToken, async (req, res) => {
             try {
                 const { id } = req.params;
                 const { newRole } = req.body;
@@ -600,7 +644,7 @@ async function run() {
 
 
         // for manage candidates
-        app.get('/guide-applications', async (req, res) => {
+        app.get('/guide-applications',verifyToken, async (req, res) => {
             try {
                 const page = parseInt(req.query.page) || 1;
                 const limit = 10;
