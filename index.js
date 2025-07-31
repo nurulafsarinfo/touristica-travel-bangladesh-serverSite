@@ -88,7 +88,7 @@ async function run() {
             // making token
             // jwt.sign(payload, secret_key, options)
             const token = jwt.sign(user, process.env.ACCESS_TOKEN_SECRET, {
-                expiresIn: '2h'
+                expiresIn: '365d'
             });
 
             res.send({token});
@@ -255,7 +255,7 @@ async function run() {
 
         })
 
-        app.get('/guides/:id', verifyToken, async (req, res) => {
+        app.get('/guides/:id', async (req, res) => {
             const id = req.params.id;
 
             // Validate ObjectId
@@ -365,7 +365,7 @@ async function run() {
                 const query = { _id: new ObjectId(bookingId) };
                 const updateDoc = {
                     $set: {
-                        status: 'paid'
+                        status: 'in review'
                     }
                 }
 
