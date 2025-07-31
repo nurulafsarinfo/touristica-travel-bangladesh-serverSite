@@ -228,9 +228,9 @@ async function run() {
 
         // for all guides
         app.get('/allGuides', async (req, res) => {
-            const query = { status: "guide" };
+            const query = { role: "guide" };
             try {
-                const result = await guidesCollection.find(query).toArray();
+                const result = await travellersCollection.find(query).toArray();
                 res.send(result);
             } catch (err) {
                 res.status(500).send({ message: 'Failled to find all guides!' });
@@ -242,11 +242,11 @@ async function run() {
         app.get('/guides/random', async (req, res) => {
             try {
                 const pipeline = [
-                    { $match: { status: 'guide' } },
+                    { $match: { role: 'guide' } },
                     { $sample: { size: 6 } }
                 ];
 
-                const result = await guidesCollection.aggregate(pipeline).toArray();
+                const result = await travellersCollection.aggregate(pipeline).toArray();
 
                 res.send(result);
             } catch (err) {
@@ -265,7 +265,7 @@ async function run() {
 
             try {
                 const query = { _id: new ObjectId(id) };
-                const result = await guidesCollection.findOne(query);
+                const result = await travellersCollection.findOne(query);
 
                 if (!result) {
                     return res.status(404).send({ message: 'Guide not found' });
