@@ -26,16 +26,16 @@ app.use(express.json());
 
 const verifyToken = (req, res, next) => {
     const authHeader = req.headers.authorization;
-    if(!authHeader){
-        return res.status(401).send({message: 'Unauthorized access'});
+    if (!authHeader) {
+        return res.status(401).send({ message: 'Unauthorized access' });
     }
 
     const token = authHeader.split(' ')[1];
 
     // identify token 
     jwt.verify(token, process.env.ACCESS_TOKEN_SECRET, (err, decoded) => {
-        if(err) {
-            return res.status(403).send({message: 'Forbidden access'});
+        if (err) {
+            return res.status(403).send({ message: 'Forbidden access' });
         }
         req.decoded = decoded;
 
@@ -44,16 +44,7 @@ const verifyToken = (req, res, next) => {
 };
 
 
-const verifyAdmin = async (req, res, next) => {
-    const email = req.decoded.email;
-    const query = {email: email};
-    const user = await travellersCollection.findOne(query);
 
-    if(!user || user.role !== 'admin') {
-        return res.status(403).send({ message: 'Forbidden access! '});
-    }
-    next();
-}
 
 
 
@@ -79,7 +70,16 @@ async function run() {
         const storyCollection = db.collection('stories');
 
 
+        const verifyAdmin = async (req, res, next) => {
+            const email = req.decoded.email;
+            const query = { email: email };
+            const user = await travellersCollection.findOne(query);
 
+            if (!user || user.role !== 'admin') {
+                return res.status(403).send({ message: 'Forbidden access! ' });
+            }
+            next();
+        }
 
         // for jwt token
         app.post('/jwt', async (req, res) => {
@@ -91,7 +91,7 @@ async function run() {
                 expiresIn: '365d'
             });
 
-            res.send({token});
+            res.send({ token });
         })
 
 
@@ -321,7 +321,7 @@ async function run() {
 
 
         // Post booking data
-        app.post('/bookings',verifyToken, async (req, res) => {
+        app.post('/bookings', verifyToken, async (req, res) => {
             try {
                 const data = req.body;
                 const result = await bookingsCollection.insertOne(data);
@@ -432,7 +432,7 @@ async function run() {
 
 
         // // get stories by id
-        app.get('/stories/:id',verifyToken, async (req, res) => {
+        app.get('/stories/:id', verifyToken, async (req, res) => {
             try {
                 const id = req.params.id;
                 const query = { _id: new ObjectId(id) };
@@ -537,7 +537,7 @@ async function run() {
         })
 
         // update guides assigned tour list 
-        app.patch('/bookings/update-status/:id',verifyToken, async (req, res) => {
+        app.patch('/bookings/update-status/:id', verifyToken, async (req, res) => {
             const id = req.params.id;
             const { newStatus } = req.body;
 
@@ -558,7 +558,7 @@ async function run() {
 
 
         // get state for admin managment data
-        app.get('/admin/stats',verifyToken, verifyAdmin, async (req, res) => {
+        app.get('/admin/stats', verifyToken, verifyAdmin, async (req, res) => {
             try {
                 const totalPayments = await paymentsCollection.aggregate([
                     { $group: { _id: null, total: { $sum: "$price" } } }
@@ -583,7 +583,7 @@ async function run() {
         });
 
         // admin post packages
-        app.post('/packages',verifyToken, async (req, res) => {
+        app.post('/packages', verifyToken, async (req, res) => {
             try {
 
                 const packageData = req.body;
@@ -615,6 +615,7 @@ async function run() {
                 }
 
                 const users = await travellersCollection.find(query).toArray();
+                console.log('users are', users)
                 res.send(users);
 
             } catch (error) {
@@ -651,7 +652,7 @@ async function run() {
 
 
         // for manage candidates
-        app.get('/guide-applications',verifyToken, verifyAdmin, async (req, res) => {
+        app.get('/guide-applications', verifyToken, verifyAdmin, async (req, res) => {
             try {
                 const page = parseInt(req.query.page) || 1;
                 const limit = 10;
@@ -675,7 +676,7 @@ async function run() {
 
         // 2. Accept an application: Change user role to 'guide' and delete the application
 
-        app.patch('/guide-applications/accept/:id',verifyToken, verifyAdmin, async (req, res) => {
+        app.patch('/guide-applications/accept/:id', verifyToken, verifyAdmin, async (req, res) => {
             try {
                 const applicationId = req.params.id;
                 const { applicantEmail } = req.body;
