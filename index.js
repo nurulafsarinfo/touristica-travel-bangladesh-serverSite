@@ -191,12 +191,14 @@ async function run() {
 
         // Get all trips/packages 
         app.get('/packages', async (req, res) => {
+
             try {
                 const result = await packagesCollection.find().toArray();
                 res.send(result);
             } catch (err) {
                 res.status(500).send({ error: 'Failed to fetch random packages' });
             }
+            
         })
 
         // Get random packages 
