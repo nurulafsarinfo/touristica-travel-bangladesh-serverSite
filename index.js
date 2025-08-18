@@ -228,6 +228,18 @@ async function run() {
         })
 
 
+                // admin post packages
+        app.post('/packages', verifyToken, async (req, res) => {
+            try {
+                const packageData = req.body;
+                const result = await packagesCollection.insertOne(packageData);
+                res.send(result)
+            } catch (err) {
+                res.status(500).send({ message: "Failed to post packages data!" });
+            }
+        })
+
+
         // for all guides
         app.get('/allGuides', async (req, res) => {
             const query = { role: "guide" };
@@ -584,18 +596,6 @@ async function run() {
             }
         });
 
-        // admin post packages
-        app.post('/packages', verifyToken, async (req, res) => {
-            try {
-
-                const packageData = req.body;
-                const result = await packagesCollection.insertOne(packageData);
-                res.send(result)
-            } catch (err) {
-                res.status(500).send({ message: "Failed to post packages data!" });
-            }
-        })
-
 
 
         // 1. Get all users with search and filter functionality
@@ -617,7 +617,6 @@ async function run() {
                 }
 
                 const users = await travellersCollection.find(query).toArray();
-                console.log('users are', users)
                 res.send(users);
 
             } catch (error) {
